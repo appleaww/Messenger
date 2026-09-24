@@ -30,6 +30,7 @@
         <java.version>25</java.version>
         <postgres.user>${env.POSTGRES_USER}</postgres.user>
         <postgres.password>${env.POSTGRES_PASSWORD}</postgres.password>
+        <postgres.url>${env.POSTGRES_URL}</postgres.url>
     </properties>
     <dependencies>
         <dependency>
@@ -199,7 +200,7 @@
                 <version>4.33.0</version>
                 <configuration>
                     <driver>org.postgresql.Driver</driver>
-                    <url>jdbc:postgresql://localhost:5432/messenger_db</url>
+                    <url>${postgres.url}</url>
                     <username>${postgres.user}</username>
                     <password>${postgres.password}</password>
                     <changeLogFile>src/main/resources/db/changelog/db.changelog-master.yaml</changeLogFile>
