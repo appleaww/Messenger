@@ -4,6 +4,7 @@ import io.github.appleaww.messenger.kafka.KafkaProducerService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -24,6 +25,7 @@ public class MetricsService {
     public void chatCreated(){
         meterRegistry.counter("messenger.chats.created").increment();
     }
+    @Async
     public void recordUserActivity(String userId, String actionType){
         kafkaProducerService.sendUserActivity(userId, actionType);
     }
@@ -33,12 +35,8 @@ public class MetricsService {
     public void subscriptionStarted(String tier){
         meterRegistry.counter("messenger.subscriptions.started", "tier", tier).increment();
     }
-    public void sessionDuration(LocalDateTime startTime){
-        if (startTime != null) {
-            long durationMs = Duration.between(startTime, LocalDateTime.now()).toMillis();
-
-            meterRegistry.summary("messenger.sessions.duration").record(durationMs);
-        }
+    public void recordSessionDuration(long durationMs) {
+        meterRegistry.summary("messenger.sessions.duration").record(durationMs);
     }
     public MessageSendTimerContext startMessageSendLatency() {
         Timer timer = meterRegistry.timer("messenger.messages.send.latency");

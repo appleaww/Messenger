@@ -1,92 +1,75 @@
 package io.github.appleaww.messenger.service;
 
 import io.github.appleaww.messenger.metrics.MetricsService;
-import io.github.appleaww.messenger.model.dto.OnlineStatusDTO;
-import io.github.appleaww.messenger.model.entity.User;
+import io.github.appleaww.messenger.realtime.RedisPresence;
+import io.github.appleaww.messenger.realtime.RedisPresence.Action;
 import io.github.appleaww.messenger.repository.UserRepository;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.util.Map;
+
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class OnlineStatusService {
 
-    private final Set<Long> onlineUsers = ConcurrentHashMap.newKeySet();
-    private final SimpMessagingTemplate simpMessagingTemplate;
-    private final SimpUserRegistry simpUserRegistry;
+    private final RedisPresence presence;
+    private final SimpUserRegistry localSessions;
     private final UserRepository userRepository;
-    private final Map<String, LocalDateTime> sessionStartTimes = new ConcurrentHashMap<>();
-    private final MetricsService metricsService;
+    private final MetricsService metrics;
 
-    @Transactional
-    public void userConnected(Long userId) {
-        onlineUsers.add(userId);
-
-        userRepository.findById(userId).ifPresent(user -> {
-            user.setLastSeen(Instant.now());
-            user.setIsOnline(true);
-            userRepository.save(user);
-        });
-
-        broadcastStatus(userId, true);
-        log.debug("User with id {} connected. Active sessions: {}", userId, simpUserRegistry.getUserCount());
-
-        sessionStartTimes.put(userId.toString(), LocalDateTime.now());
-
-        metricsService.recordUserActivity(userId.toString(), "session_started");
+    public void userConnected(Long userId, String sessionId) {
+        update(Action.CONNECT, userId, sessionId);
     }
 
-    @Transactional
-    public void userDisconnected(Long userId) {
-        int sessionCount = getSessionCount(userId);
+    public void userDisconnected(Long userId, String sessionId) {
+        update(Action.DISCONNECT, userId, sessionId);
+    }
 
-        if (sessionCount == 0) {
-            onlineUsers.remove(userId);
-
-            userRepository.findById(userId).ifPresent(user -> {
-                user.setLastSeen(Instant.now());
-                user.setIsOnline(false);
-                userRepository.save(user);
-            });
-
-            broadcastStatus(userId, false);
-            log.debug("User with id {} is now offline", userId);
-        } else {
-            log.debug("User with id {} disconnected one session, {} remaining", userId, sessionCount);
+    @Scheduled(fixedDelay = 15000)
+    public void renewSessions() {
+        for (var user : localSessions.getUsers()) {
+            for (var session : user.getSessions()) {
+                update(Action.RENEW, Long.valueOf(user.getName()), session.getId());
+            }
         }
-        metricsService.sessionDuration(sessionStartTimes.remove(userId.toString()));
-
     }
 
-    private int getSessionCount(Long userId) {
-        var user = simpUserRegistry.getUser(userId.toString());
-        return user != null ? user.getSessions().size() : 0;
+    @Scheduled(fixedDelay = 5000)
+    public void removeExpiredSessions() {
+        for (Long userId : presence.expiredUsers()) {
+            update(Action.CLEANUP, userId, "");
+        }
+    }
+
+    private void update(Action action, Long userId, String sessionId) {
+        RedisPresence.Change change = presence.apply(action, userId, sessionId);
+        if (change.changed()) {
+            try {
+                userRepository.updatePresence(userId, change.online(), change.at());
+
+            } catch (DataAccessException e) {
+                log.warn("Failed to update PostgreSQL presence for user {}", userId, e);
+            }
+        }
+
+        if (action == Action.CONNECT && change.fresh()) {
+            metrics.recordUserActivity(userId.toString(), "session_started");
+        }
+        if (change.durationMs() >= 0) {metrics.recordSessionDuration(change.durationMs());
+        }
     }
 
     public boolean isUserOnline(Long userId) {
-        return onlineUsers.contains(userId);
+        return presence.isOnline(userId);
     }
 
     public Set<Long> getOnlineUsers() {
-        return Set.copyOf(onlineUsers);
-    }
-
-    private void broadcastStatus(Long userId, boolean isOnline) {
-        Instant lastSeen = isOnline
-                ? Instant.now()
-                : userRepository.findById(userId).map(User::getLastSeen).orElse(Instant.now());
-
-        OnlineStatusDTO status = new OnlineStatusDTO(userId, isOnline, lastSeen);
-        simpMessagingTemplate.convertAndSend("/topic/online-status", status);
+        return presence.onlineUsers();
     }
 }

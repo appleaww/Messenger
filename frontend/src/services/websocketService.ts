@@ -84,7 +84,8 @@ class WebSocketService {
         if (!this.client) return;
 
         this.client.subscribe('/user/queue/chat-messages', (message: IMessage) => {
-            const msg: WebSocketMessage = JSON.parse(message.body);
+            const payload = JSON.parse(message.body);
+            const msg: WebSocketMessage = {...payload,id: payload.messageId ?? payload.id};
             this.messageHandlers.forEach(handler => handler(msg));
         });
 

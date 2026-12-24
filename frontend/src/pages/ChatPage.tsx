@@ -139,7 +139,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ chatId, onBack, onChatSelect
         const unsubMessage = websocketService.onMessage((message: WebSocketMessage) => {
             if (message.chatId === chatId) {
                 setMessages(prev => {
-                    const newId = message.id ?? Date.now();
+                    const newId = message.id;
                     if (prev.some(m => m.id === newId)) {
                         return prev;
                     }

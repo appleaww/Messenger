@@ -106,6 +106,9 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092,kafka2:9092,kafka3:9092
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: ${REDIS_PORT}
+      SPRING_DATA_REDIS_REPOSITORIES_ENABLED: "false"
       OTEL_SERVICE_NAME: messenger
       OTEL_METRIC_NAME_PREFIX: messenger.
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
@@ -122,6 +125,8 @@ services:
       kafka2:
         condition: service_healthy
       kafka3:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       postgres:
         condition: service_started
@@ -183,7 +188,7 @@ services:
       GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: false
-      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource, tempo, loki
+      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
     volumes:
       - grafana_storage:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
@@ -236,6 +241,19 @@ services:
     networks:
       - app-network
 
+  redis:
+    container_name: redis
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:${REDIS_PORT}"
+    healthcheck:
+     test: ["CMD", "redis-cli", "ping"]
+     interval: 10s
+     timeout: 5s
+     retries: 3
+    networks:
+      - app-network
 #  flyway:
 #    image: flyway/flyway:10
 #    container_name: flyway
