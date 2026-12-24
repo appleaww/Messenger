@@ -36,12 +36,19 @@ export const ChatPage: React.FC<ChatPageProps> = ({ chatId, onBack, onChatSelect
     const [loading, setLoading] = useState(true);
     const [isOnline, setIsOnline] = useState(false);
     const [companionId, setCompanionId] = useState<number | null>(null);
-
+    const inputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const typingTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
     const currentUserId = authService.getUserId();
     const hasLoadedRef = useRef(false);
     const isTypingRef = useRef(false);
+
+    const handleQuote = (text: string) => {
+        const quote = text.replace(/\s+/g, ' ').trim();
+        setNewMessage(draft => `«${quote}» ${draft}`);
+
+        inputRef.current?.focus();
+    };
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -333,6 +340,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ chatId, onBack, onChatSelect
                                 sendingTime={message.sendingTime}
                                 isMine={message.isMine}
                                 isRead={message.isRead}
+                                onQuote={handleQuote}
                                 senderName={!message.isMine ? chatDetail.companionName : undefined}
                             />
                         ))
@@ -349,6 +357,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ chatId, onBack, onChatSelect
                     </Button>
 
                     <Input
+                        ref={inputRef}
                         value={newMessage}
                         onChange={handleInputChange}
                         onKeyPress={handleKeyPress}

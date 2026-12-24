@@ -1,7 +1,7 @@
 import { Client, IMessage } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 
-const WS_URL = 'http://localhost:8080/websocket';
+const WS_URL = '/websocket';
 
 export interface WebSocketMessage {
     id: number;

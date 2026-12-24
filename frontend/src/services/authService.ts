@@ -1,10 +1,10 @@
 import type { LoginRequest, RegisterRequest, AuthResponse } from '../types/auth';
 
-const API_URL = 'http://localhost:8080';
+const API_URL = '/auth';
 
 export const authService = {
     async login(data: LoginRequest): Promise<AuthResponse> {
-        const response = await fetch(`${API_URL}/auth/login`, {
+        const response = await fetch(`${API_URL}/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data),
@@ -19,7 +19,7 @@ export const authService = {
     },
 
     async register(data: RegisterRequest): Promise<string> {
-        const response = await fetch(`${API_URL}/auth/register`, {
+        const response = await fetch(`${API_URL}/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

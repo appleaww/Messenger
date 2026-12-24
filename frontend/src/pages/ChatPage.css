@@ -23,7 +23,7 @@
     display: flex;
     align-items: center;
     padding: 0.5rem 1rem;
-    background: url(src/components/ui/ChatHeader.png) center/cover;
+    background: url('../components/ui/ChatHeader.png') center/cover;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     max-width: 1300px;
     margin: 0 auto;
@@ -40,7 +40,7 @@
     max-width: 890px;
     margin: 0 auto;
     width: 100%;
-    background: url(src/components/ui/blue-colorful-leaves-with-copy-space.jpg) center/cover;
+    background: url('../components/ui/blue-colorful-leaves-with-copy-space.jpg') center/cover;
     background-attachment: fixed;
 
 }
@@ -57,7 +57,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 1rem 1.5rem;
-    background: url(src/components/ui/InputArea.png) center/cover;
+    background: url('../components/ui/InputArea.png') center/cover;
     max-width: 890px;
     margin: 0 auto;
     width: 100%;

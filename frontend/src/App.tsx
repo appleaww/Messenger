@@ -49,6 +49,7 @@ function App() {
     if (activeChatId !== null) {
         return (
             <ChatPage
+                key={activeChatId}
                 chatId={activeChatId}
                 onBack={handleBackToChats}
                 onChatSelect={handleOpenChat}

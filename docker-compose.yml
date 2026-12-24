@@ -133,6 +133,14 @@ services:
     networks:
       - app-network
 
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT}:80"
+    networks:
+      - app-network
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.148.0
     container_name: otel-collector
