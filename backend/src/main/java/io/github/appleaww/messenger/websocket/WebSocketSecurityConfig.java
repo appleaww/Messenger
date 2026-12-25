@@ -17,21 +17,17 @@ public class WebSocketSecurityConfig {
     @Bean
     public AuthorizationManager<Message<?>> messageAuthorizationManager(
             MessageMatcherDelegatingAuthorizationManager.Builder messages) {
-
-        messages
-                .simpTypeMatchers(
+        messages.simpTypeMatchers(
                         SimpMessageType.CONNECT,
                         SimpMessageType.DISCONNECT,
                         SimpMessageType.HEARTBEAT
                 ).permitAll()
 
-                .simpTypeMatchers(
-                        SimpMessageType.SUBSCRIBE,
-                        SimpMessageType.UNSUBSCRIBE,
-                        SimpMessageType.MESSAGE
-                ).authenticated()
-
-                .anyMessage().authenticated();
+                .simpSubscribeDestMatchers("/user/queue/chat-messages", "/user/queue/chat-updates", "/user/queue/typing-events", "/user/queue/read-receipts", "/topic/online-status").authenticated()
+                .simpTypeMatchers(SimpMessageType.SUBSCRIBE).denyAll()
+                .simpDestMatchers("/app/chat.sendMessage", "/app/chat.typing", "/app/chat.readMessages").authenticated()
+                .simpTypeMatchers(SimpMessageType.UNSUBSCRIBE).authenticated()
+                .anyMessage().denyAll();
 
         return messages.build();
     }

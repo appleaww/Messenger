@@ -5,5 +5,6 @@ import java.util.List;
 public record ChatDetailDTO(Long chatId,
                             String companionName,
                             String companionUsername,
-                            List<MessageDTO> messages) {
+                            List<MessageDTO> messages,
+                            Long pinnedMessageId) {
 }

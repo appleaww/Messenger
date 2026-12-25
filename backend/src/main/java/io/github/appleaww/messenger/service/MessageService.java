@@ -95,15 +95,17 @@ public class MessageService {
 
         List<Message> messagesToUpdate = messageRepository.findAllById(readReceiptRequestDTO.messageIds());
 
-        messagesToUpdate.stream()
-                .filter(message -> !message.getSender().equals(reader))
-                .forEach(message -> message.setRead(true));
+        var accepted = messagesToUpdate.stream()
+                .filter(m -> chat.getId().equals(m.getChat().getId()))
+                .filter(m -> m.visibleTo(reader.getId()) && !m.getSender().equals(reader))
+                .toList();
+        accepted.forEach(m -> m.setRead(true));
 
         log.debug("Read receipt processed for chat {}", chat.getId());
 
         return new ReadReceiptResponseDTO(
                 chat.getId(),
-                readReceiptRequestDTO.messageIds(),
+                accepted.stream().map(Message::getId).toList(),
                 reader.getId(),
                 recipient.getId()
         );

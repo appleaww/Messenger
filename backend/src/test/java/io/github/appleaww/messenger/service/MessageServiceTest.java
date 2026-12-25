@@ -196,6 +196,7 @@ class MessageServiceTest {
 
         Message m1 = new Message();
         m1.setId(1L);
+        m1.setChat(chat);
         m1.setSendingTime(Instant.now());
         m1.setRead(false);
         m1.setSender(recipient);
@@ -203,6 +204,7 @@ class MessageServiceTest {
 
         Message m2 = new Message();
         m2.setId(4L);
+        m2.setChat(chat);
         m2.setSendingTime(Instant.now());
         m2.setRead(false);
         m2.setSender(recipient);
@@ -343,11 +345,11 @@ class MessageServiceTest {
         assertThat(result)
                 .isNotNull()
                 .satisfies(res -> {
-                   assertThat(res.chatId()).isEqualTo(chatId);
-                   assertThat(res.isTyping()).isEqualTo(isTyping);
-                   assertThat(res.username()).isEqualTo(username);
-                   assertThat(res.recipientId()).isEqualTo(recipientId);
-                   assertThat(res.userId()).isEqualTo(userId);
+                    assertThat(res.chatId()).isEqualTo(chatId);
+                    assertThat(res.isTyping()).isEqualTo(isTyping);
+                    assertThat(res.username()).isEqualTo(username);
+                    assertThat(res.recipientId()).isEqualTo(recipientId);
+                    assertThat(res.userId()).isEqualTo(userId);
                 });
         verify(userRepository).findById(userId);
         verify(chatRepository).findById(chatId);

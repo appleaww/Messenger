@@ -4,7 +4,7 @@ import {chatService, statusService} from '../services/chatService';
 import type { ChatListItem as ChatListItemType } from '../services/chatService';
 import './ChatsPage.css';
 import {authService} from "@/services/authService.ts";
-import {websocketService, WebSocketMessage} from "@/services/websocketService.ts";
+import {websocketService} from "@/services/websocketService.ts";
 import { subscriptionService } from '../services/chatService';
 import { useState, useEffect, useRef } from 'react';
 
@@ -27,8 +27,7 @@ function ChatsPage({ onLogout, onOpenChat }: ChatsPageProps) {
     const [subscriptionTier, setSubscriptionTier] = useState<'BASIC' | 'PREMIUM'>('BASIC');
     const [subscribing, setSubscribing] = useState(false);
 
-    const currentUserId = authService.getUserId();
-    const hasLoadedRef = useRef(false);
+    const requestId = useRef(0);
 
     useEffect(() => {
         const token = authService.getToken();
@@ -51,14 +50,17 @@ function ChatsPage({ onLogout, onOpenChat }: ChatsPageProps) {
         const token = authService.getToken();
         if (!token) return;
 
-        if (!hasLoadedRef.current) {
-            hasLoadedRef.current = true;
-            loadChats();
-        }
-
-        statusService.getOnlineUsers()
-            .then(users => setOnlineUsers(new Set(users)))
-            .catch(err => console.error('Failed to load online users:', err));
+        const refresh = () => {
+            void loadChats(false);
+            statusService.getOnlineUsers()
+                .then(users => setOnlineUsers(new Set(users)))
+                .catch(err => console.error('Failed to load online users:', err));
+        };
+        refresh();
+        const offReady = websocketService.onConnected(refresh);
+        const offChange = websocketService.onChange(({ kind }) => {
+            if (!['pin', 'unpin', 'react'].includes(kind)) void loadChats(false);
+        });
 
         const unsubOnline = websocketService.onOnlineStatus(({ userId, isOnline }) => {
             setOnlineUsers(prev => {
@@ -74,45 +76,28 @@ function ChatsPage({ onLogout, onOpenChat }: ChatsPageProps) {
             });
         });
 
-        const unsubMessage = websocketService.onMessage((message: WebSocketMessage) => {
-            setChats(prevChats => {
-                const updatedChats = prevChats.map(chat => {
-                    if (chat.chatId === message.chatId) {
-                        const isFromOther = message.senderId !== currentUserId;
-                        return {
-                            ...chat,
-                            lastMessage: message.content,
-                            lastMessageSendingTime: message.sendingTime,
-                            unreadMessagesCount: isFromOther
-                                ? chat.unreadMessagesCount + 1
-                                : chat.unreadMessagesCount
-                        };
-                    }
-                    return chat;
-                });
-
-                return updatedChats.sort((a, b) =>
-                    new Date(b.lastMessageSendingTime).getTime() -
-                    new Date(a.lastMessageSendingTime).getTime()
-                );
-            });
-        });
-
+        const unsubMessage = websocketService.onMessage(() => { void loadChats(false); });
         return () => {
+            requestId.current++;
             unsubOnline();
             unsubMessage();
+            offChange();
+            offReady();
         };
-    }, [currentUserId]);
+    }, []);
 
-    const loadChats = async () => {
+    const loadChats = async (spinner = true) => {
+        const version = ++requestId.current;
         try {
-            setLoading(true);
+            if (spinner) setLoading(true);
             const data = await chatService.getAllChats();
-            setChats(data);
+            if (version === requestId.current) setChats(data);
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Ошибка загрузки чатов');
+            if (version === requestId.current) {
+                setError(err instanceof Error ? err.message : 'Ошибка загрузки чатов');
+            }
         } finally {
-            setLoading(false);
+            if (version === requestId.current) setLoading(false);
         }
     };
 

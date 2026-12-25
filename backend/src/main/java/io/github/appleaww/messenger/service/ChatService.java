@@ -10,19 +10,18 @@ import io.github.appleaww.messenger.model.dto.MessageDTO;
 import io.github.appleaww.messenger.model.entity.Chat;
 import io.github.appleaww.messenger.model.entity.Message;
 import io.github.appleaww.messenger.model.entity.User;
+import io.github.appleaww.messenger.realtime.ChatChange;
 import io.github.appleaww.messenger.repository.ChatRepository;
 import io.github.appleaww.messenger.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -33,6 +32,7 @@ public class ChatService {
     private final UserRepository userRepository;
     private final ChatMapper chatMapper;
     private final MetricsService metricsService;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public ChatCreateResponseDTO createChat(ChatCreateRequestDTO chatCreateRequestDTO, User initiator) {
@@ -76,7 +76,7 @@ public class ChatService {
         Chat chat = chatRepository.findById(chatId)
                 .orElseThrow(() -> new EntityNotFoundException("Chat not found with id " + chatId));
         String lastMessage = chat.getMessages().stream()
-                .max(Comparator.comparing(Message::getSendingTime))
+                .max(Comparator.comparing(Message::getSendingTime).thenComparing(Message::getId))
                 .map(Message::getContent)
                 .orElse("Send the first message!");
 
@@ -99,15 +99,17 @@ public class ChatService {
                             .findFirst().orElse(null);
 
                     Optional<Message> lastMessage = chat.getMessages().stream()
-                            .max(Comparator.comparing(Message::getSendingTime));
+                            .filter(message -> message.visibleTo(user.getId()))
+                            .max(Comparator.comparing(Message::getSendingTime).thenComparing(Message::getId));
 
                     String lastMessageContent = lastMessage.map(Message::getContent)
-                            .orElse(chat.getLastMessage());
+                            .orElse("Send the first message!");
 
                     Instant lastMessageSendingTime = lastMessage.map(Message::getSendingTime)
                             .orElse(Instant.MIN);
 
                     Long unreadMessagesCount = chat.getMessages().stream()
+                            .filter(message -> message.visibleTo(user.getId()))
                             .filter(message -> !message.getSender().getId().equals(user.getId()))
                             .filter(message -> !message.isRead())
                             .count();
@@ -156,12 +158,15 @@ public class ChatService {
         User companion = chat.getParticipants().stream()
                 .filter(participant -> !participant.getId().equals(user.getId())).findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Companion not found in chat with id " +chat.getId()));
+        var visible = chat.getMessages().stream().filter(m -> m.visibleTo(user.getId())).toList();
+        var unread = visible.stream().filter(m -> !m.isRead()
+                && !m.getSender().getId().equals(user.getId())).toList();
+        if (!unread.isEmpty()) {
+            unread.forEach(m -> m.setRead(true));
+            events.publishEvent(new ChatChange(chatId, "read", List.of(companion.getId())));
+        }
 
-        chat.getMessages().stream().filter(message -> !message.getSender().getId().equals(user.getId()))
-                .filter(message -> !message.isRead())
-                .forEach(message -> message.setRead(true));
-
-        List<MessageDTO> messages = chat.getMessages().stream()
+        List<MessageDTO> messages = visible.stream()
                 .map(message -> new MessageDTO(
                         message.getId(),
                         message.getContent(),
@@ -170,7 +175,11 @@ public class ChatService {
                         message.getSender().getUsername(),
                         message.getSender().getName(),
                         message.isRead(),
-                        message.getSender().getId().equals(user.getId())
+                        message.getSender().getId().equals(user.getId()),
+                        message.getReplyToId(),
+                        message.isForwarded(),
+                        message.getEditedAt(),
+                        Map.copyOf(message.getReactions())
                 )).toList();
 
         log.debug("Chat with id {} opened by User with id {}", chat.getId(), user.getId());
@@ -178,7 +187,10 @@ public class ChatService {
         return new ChatDetailDTO(chat.getId(),
                 companion.getName(),
                 companion.getUsername(),
-                messages);
+                messages,
+                visible.stream().map(Message::getId).filter(id -> id.equals(chat.getPinnedMessageId()))
+                        .findFirst().orElse(null));
+
 
     }
 }

@@ -20,6 +20,9 @@ public class Chat {
     @Column(name = "last_message", columnDefinition = "TEXT DEFAULT 'Send the first message!'", nullable = false)
     private String lastMessage;
 
+    @Column(name = "pinned_message_id")
+    private Long pinnedMessageId;
+
     @ElementCollection
     @CollectionTable(
             name = "chat_names",

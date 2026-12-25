@@ -14,6 +14,7 @@ export interface ChatDetail {
     companionName: string;
     companionUsername: string;
     messages: MessageDTO[];
+    pinnedMessageId: number | null;
 }
 
 export interface MessageDTO {
@@ -25,6 +26,10 @@ export interface MessageDTO {
     senderName: string;
     isRead: boolean;
     isMine: boolean;
+    editedAt: string | null;
+    replyToId: number | null;
+    forwarded: boolean;
+    reactions: Record<string, string>;
 }
 
 export interface ChatCreateRequest {
@@ -46,7 +51,25 @@ const getAuthHeaders = () => {
     };
 };
 
+export type MessageCommand =
+    | { action: 'react'; emoji: string | null }
+    | { action: 'edit' | 'reply'; content: string }
+    | { action: 'forward'; targetChatId: number }
+    | { action: 'pin' | 'unpin' | 'hide' | 'delete' };
+
 export const chatService = {
+    async change(chatId: number, messageId: number, command: MessageCommand) {
+        const response = await fetch(`${API_BASE}/chats/${chatId}/messages/${messageId}/actions`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify(command)
+        });
+        if (response.status === 403) throw new Error('Для этого действия нет прав');
+        if (response.status === 404) throw new Error('Сообщение уже недоступно');
+        if (!response.ok) throw new Error('Не удалось изменить сообщение. Проверь соединение.');
+        return await response.json() as { chatId: number; messageId: number };
+    },
+
     async getAllChats(): Promise<ChatListItem[]> {
         const response = await fetch(`${API_BASE}/chats`, {
             headers: getAuthHeaders()

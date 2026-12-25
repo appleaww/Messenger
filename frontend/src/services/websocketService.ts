@@ -34,7 +34,22 @@ export interface OnlineStatus {
     lastSeen?: string;
 }
 
+export interface ChatChange { chatId: number; kind: string }
+
 class WebSocketService {
+    private connected = new Set<() => void>();
+    private changes = new Set<(notice: ChatChange) => void>();
+
+    onConnected(handler: () => void) {
+        this.connected.add(handler);
+        return () => { this.connected.delete(handler); };
+    }
+
+    onChange(handler: (notice: ChatChange) => void) {
+        this.changes.add(handler);
+        return () => { this.changes.delete(handler); };
+    }
+
     private client: Client | null = null;
     private isConnecting = false;
 
@@ -44,7 +59,7 @@ class WebSocketService {
     private onlineStatusHandlers: ((status: OnlineStatus) => void)[] = [];
 
     connect(token: string): Promise<void> {
-        if (this.client?.connected || this.isConnecting) {
+        if (this.client?.active || this.isConnecting) {
             return Promise.resolve();
         }
 
@@ -60,6 +75,7 @@ class WebSocketService {
                     console.log('WebSocket connected successfully');
                     this.isConnecting = false;
                     this.subscribeToMessages();
+                    this.connected.forEach(callback => callback());
                     resolve();
                 },
                 onStompError: (frame) => {
@@ -83,9 +99,14 @@ class WebSocketService {
     private subscribeToMessages() {
         if (!this.client) return;
 
+        this.client.subscribe('/user/queue/chat-updates', (frame: IMessage) => {
+            const change: ChatChange = JSON.parse(frame.body);
+            this.changes.forEach(handler => handler(change));
+        });
+
         this.client.subscribe('/user/queue/chat-messages', (message: IMessage) => {
-            const payload = JSON.parse(message.body);
-            const msg: WebSocketMessage = {...payload,id: payload.messageId ?? payload.id};
+            const data = JSON.parse(message.body);
+            const msg: WebSocketMessage = { ...data, id: data.messageId ?? data.id };
             this.messageHandlers.forEach(handler => handler(msg));
         });
 
